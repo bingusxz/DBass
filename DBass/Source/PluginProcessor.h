@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include <array>
+#include "PracticeSynth.h"
 
 //==============================================================================
 namespace ParamIDs
@@ -147,6 +148,10 @@ public:
     bool getTunerSamples (float* dest, int numSamples) const;
     std::atomic<bool> tunerActive { false };
 
+    // LEARN tab: play notes / sequences through the output
+    void playPractice (const std::vector<int>& midiNotes, float bpm) { practice.play (midiNotes, bpm); }
+    void stopPractice() { practice.stop(); }
+
     //==============================================================================
     juce::AudioProcessorValueTreeState apvts;
 
@@ -209,6 +214,9 @@ private:
 
     // reverb
     juce::Reverb reverb;
+
+    // practice sounds for the LEARN tab
+    PracticeSynth practice;
 
     // tuner ring buffer (input decimated by 4)
     static constexpr int tunerRingSize = 2048;

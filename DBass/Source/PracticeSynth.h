@@ -1,0 +1,98 @@
+#pragma once
+
+#include <JuceHeader.h>
+#include <vector>
+
+//==============================================================================
+// Tiny bass-ish synth used by the LEARN tab to play scales, arpeggios and single notes.
+// play()/stop() are called from the UI thread, process() from the audio thread.
+class PracticeSynth
+{
+public:
+    void prepare (double sr) { sampleRate = sr; }
+
+    void play (const std::vector<int>& midiNotes, float bpm)
+    {
+        const juce::SpinLock::ScopedLockType l (lock);
+        pending = midiNotes;
+        pendingBpm = bpm;
+        hasPending = true;
+    }
+
+    void stop()
+    {
+        const juce::SpinLock::ScopedLockType l (lock);
+        pending.clear();
+        hasPending = true;
+    }
+
+    // Adds the synth output on top of what is already in left/right (right may be null).
+    void process (float* left, float* right, int numSamples)
+    {
+        {
+            const juce::SpinLock::ScopedTryLockType l (lock);
+            if (l.isLocked() && hasPending)
+            {
+                sequence = pending;
+                noteSeconds = 60.0f / juce::jmax (20.0f, pendingBpm);
+                hasPending = false;
+                index = -1;
+                samplesLeft = 0;
+                active = ! sequence.empty();
+            }
+        }
+
+        if (! active)
+            return;
+
+        const float dt = 1.0f / (float) sampleRate;
+        const float twoPi = juce::MathConstants<float>::twoPi;
+
+        for (int i = 0; i < numSamples; ++i)
+        {
+            if (samplesLeft <= 0)
+            {
+                if (++index >= (int) sequence.size())
+                {
+                    active = false;
+                    break;
+                }
+
+                freq = 440.0f * std::pow (2.0f, ((float) sequence[(size_t) index] - 69.0f) / 12.0f);
+                samplesLeft = juce::jmax (1, (int) (noteSeconds * (float) sampleRate));
+                t = 0.0f;
+            }
+
+            const float attack = juce::jmin (1.0f, t / 0.004f);
+            const float fade   = juce::jmin (1.0f, (float) samplesLeft / (0.03f * (float) sampleRate));
+            const float env    = attack * fade * std::exp (-t * 2.5f);
+
+            const float s = 0.32f * env * (std::sin (phase)
+                                           + 0.45f * std::exp (-t * 4.0f) * std::sin (2.0f * phase)
+                                           + 0.20f * std::exp (-t * 6.0f) * std::sin (3.0f * phase));
+
+            phase += twoPi * freq * dt;
+            if (phase > twoPi)
+                phase -= twoPi;
+
+            left[i] += s;
+            if (right != nullptr)
+                right[i] += s;
+
+            --samplesLeft;
+            t += dt;
+        }
+    }
+
+private:
+    juce::SpinLock lock;
+    std::vector<int> pending;
+    float pendingBpm = 90.0f;
+    bool hasPending = false;
+
+    std::vector<int> sequence;
+    bool active = false;
+    int index = -1, samplesLeft = 0;
+    float noteSeconds = 0.5f, freq = 0.0f, phase = 0.0f, t = 0.0f;
+    double sampleRate = 44100.0;
+};

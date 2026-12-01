@@ -400,6 +400,8 @@ void DBassAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     reverb.setSampleRate (sampleRate);
     reverb.reset();
 
+    practice.prepare (sampleRate);
+
     setLatencySamples (juce::roundToInt (oversampling.getLatencyInSamples()) + convolution.getLatency());
 }
 
@@ -633,6 +635,9 @@ void DBassAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         else
             reverb.processMono (buffer.getWritePointer (0), numSamples);
     }
+
+    // practice sounds from the LEARN tab are mixed in before the master/limiter
+    practice.process (buffer.getWritePointer (0), numOut >= 2 ? buffer.getWritePointer (1) : nullptr, numSamples);
 
     // 8. master volume + limiter on all output channels
     {

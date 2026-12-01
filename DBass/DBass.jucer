@@ -12,6 +12,9 @@
             file="Source/PluginEditor.cpp"/>
       <FILE id="gQhsdt" name="PluginEditor.h" compile="0" resource="0" file="Source/PluginEditor.h"/>
       <FILE id="tUnr01" name="Tuner.h" compile="0" resource="0" file="Source/Tuner.h"/>
+      <FILE id="thEm01" name="Theme.h" compile="0" resource="0" file="Source/Theme.h"/>
+      <FILE id="pSyn01" name="PracticeSynth.h" compile="0" resource="0" file="Source/PracticeSynth.h"/>
+      <FILE id="lPnl01" name="LearnPanel.h" compile="0" resource="0" file="Source/LearnPanel.h"/>
     </GROUP>
   </MAINGROUP>
   <MODULES>

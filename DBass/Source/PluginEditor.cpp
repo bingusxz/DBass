@@ -19,7 +19,9 @@ DBassLookAndFeel::DBassLookAndFeel()
     setColour (juce::TextButton::textColourOnId, accent);
     setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff2b2e35));
     setColour (juce::Slider::textBoxTextColourId, text);
-    setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    setColour (juce::Slider::textBoxBackgroundColourId, juce::Colour (0xff101216));
+    setColour (juce::Slider::textBoxOutlineColourId, cardEdge);
+    setColour (juce::Slider::textBoxHighlightColourId, accent.withAlpha (0.35f));
     setColour (juce::AlertWindow::backgroundColourId, juce::Colour (0xff14161a));
     setColour (juce::AlertWindow::textColourId, text);
     setColour (juce::AlertWindow::outlineColourId, cardEdge);
@@ -384,7 +386,7 @@ void TunerPanel::paint (juce::Graphics& g)
 //==============================================================================
 DBassAudioProcessorEditor::DBassAudioProcessorEditor (DBassAudioProcessor& p)
     : AudioProcessorEditor (&p), audioProcessor (p),
-      inMeter (p.inputPeak), outMeter (p.outputPeak), vuMeter (p.outputLevel), tunerPanel (p)
+      inMeter (p.inputPeak), outMeter (p.outputPeak), vuMeter (p.outputLevel), tunerPanel (p), learnPanel (p)
 {
     setLookAndFeel (&look);
 
@@ -456,7 +458,19 @@ DBassAudioProcessorEditor::DBassAudioProcessorEditor (DBassAudioProcessor& p)
         tunerPanel.setVisible (on);
     };
 
-    addChildComponent (tunerPanel);   // hidden until the TUNER button is pressed
+    // AMP / LEARN tabs
+    for (auto* b : { &ampTab, &learnTab })
+    {
+        b->setClickingTogglesState (true);
+        b->setRadioGroupId (301);
+        addAndMakeVisible (*b);
+    }
+    ampTab.setToggleState (true, juce::dontSendNotification);
+    ampTab.onClick   = [this] { learnPanel.setVisible (false); };
+    learnTab.onClick = [this] { learnPanel.setVisible (true); };
+
+    addChildComponent (learnPanel);   // hidden until the LEARN tab is chosen
+    addChildComponent (tunerPanel);   // hidden until the TUNER button is pressed (drawn on top)
 
     setSize (1038, 690);
     startTimerHz (20);
@@ -684,6 +698,8 @@ void DBassAudioProcessorEditor::resized()
     const int W = getWidth(), H = getHeight();
 
     // header controls
+    ampTab.setBounds   (190, 16, 60, 30);
+    learnTab.setBounds (254, 16, 70, 30);
     saveButton.setBounds  (W - 52 - 72, 16, 72, 30);
     tunerButton.setBounds (W - 52 - 72 - 8 - 78, 16, 78, 30);
     nextButton.setBounds  (W / 2 + 150 + 6, 16, 32, 30);
@@ -772,6 +788,7 @@ void DBassAudioProcessorEditor::resized()
     power (cabPower,    0, 3, row3);
     power (reverbPower, 3, 3, row3);
 
-    // tuner covers everything below the header
+    // tuner and learn tab cover everything below the header
     tunerPanel.setBounds (0, 63, W, H - 63);
+    learnPanel.setBounds (0, 63, W, H - 63);
 }
