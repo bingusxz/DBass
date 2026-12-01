@@ -51,5 +51,9 @@ Presets are tone approximations, all tweakable, users can save their own.
 - Also done: compressor, oversampled tube-style drive + blend, tone stack (bass/mid/treble + sweepable mid), per-module power switches, 22 factory presets in groups (Classic Rock, Soul & Funk, Rock & Metal) + user presets saved to Documents\DBass\Presets, LED in/out meters, glowing VU
 - UI direction: modern dark module-card layout (Neural DSP-style, not skeuomorphic); amber accent; user wants to beat paid plugins (tired of buying them)
 - Claude can compile from the terminal: MSBuild at C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe on DBass\Builds\VisualStudio2026\DBass_StandalonePlugin.vcxproj (/p:Configuration=Debug /p:Platform=x64). The app must be closed first or the .pdb is locked.
-- Next: wah, cabinet IR loader, reverb, tuner, then Neural Amp Modeler support (the biggest gap vs paid plugins is amp/cab modeling)
-- Later: put the project on GitHub so it can be built on the work PC (JUCE + ASIO SDK paths differ per machine)
+- Also done: wah (resonant lowpass, manual position + envelope auto), cabinet (4 built-in voicings + load your own IR .wav via juce::dsp::Convolution, low/high cut), stereo reverb, tuner (YIN pitch detection in Tuner.h; mutes output while open)
+- Build gotcha: building DBass_StandalonePlugin.vcxproj alone only relinks; build DBass_SharedCode.vcxproj FIRST (that's where the Source code compiles), then Standalone. Verify by checking DBass.exe LastWriteTime.
+- GitHub: https://github.com/bingusxz/DBass (branch main). Builds/ and JuceLibraryCode/ are gitignored; on another PC open DBass/DBass.jucer in Projucer, set global module path, save, open in VS. Git is the copy bundled with Visual Studio unless the user installed their own. Commits use a noreply identity set in the repo-local git config.
+- Next: Neural Amp Modeler (NAM) support = biggest gap vs paid plugins (needs NeuralAmpModelerCore + Eigen added to the project)
+- Idea from user: an all-in-one learning section (bass theory, scales, chords/arpeggios, fretboard, ear/rhythm practice, play-along backing tracks) inside the app
+- Idea from user: tutorial/learning mode so they can learn bass theory, chords, lines while using the amp

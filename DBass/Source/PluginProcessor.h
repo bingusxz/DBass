@@ -1,24 +1,44 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <array>
 
 //==============================================================================
 namespace ParamIDs
 {
     inline constexpr const char* inputGain     = "inputGain";
     inline constexpr const char* gateThreshold = "gateThreshold";
+
     inline constexpr const char* compOn        = "compOn";
     inline constexpr const char* compThreshold = "compThreshold";
     inline constexpr const char* compRatio     = "compRatio";
     inline constexpr const char* compMakeup    = "compMakeup";
+
+    inline constexpr const char* wahOn         = "wahOn";
+    inline constexpr const char* wahPos        = "wahPos";
+    inline constexpr const char* wahAuto       = "wahAuto";
+    inline constexpr const char* wahRes        = "wahRes";
+
     inline constexpr const char* driveOn       = "driveOn";
     inline constexpr const char* drive         = "drive";
     inline constexpr const char* blend         = "blend";
+
     inline constexpr const char* toneOn        = "toneOn";
     inline constexpr const char* bass          = "bass";
     inline constexpr const char* mid           = "mid";
     inline constexpr const char* midFreq       = "midFreq";
     inline constexpr const char* treble        = "treble";
+
+    inline constexpr const char* cabOn         = "cabOn";
+    inline constexpr const char* cabType       = "cabType";
+    inline constexpr const char* cabLowCut     = "cabLowCut";
+    inline constexpr const char* cabHighCut    = "cabHighCut";
+
+    inline constexpr const char* reverbOn      = "reverbOn";
+    inline constexpr const char* reverbSize    = "reverbSize";
+    inline constexpr const char* reverbDamp    = "reverbDamp";
+    inline constexpr const char* reverbMix     = "reverbMix";
+
     inline constexpr const char* master        = "master";
 }
 
@@ -69,8 +89,11 @@ struct FactoryPreset
     const char* group;
     const char* name;
     float compThreshold, compRatio, compMakeup;
+    float wahOn, wahPos, wahAuto, wahRes;
     float drive, blend;
     float bass, mid, midFreq, treble;
+    float cabType, cabLowCut, cabHighCut;
+    float reverbMix, reverbSize, reverbDamp;
 };
 
 //==============================================================================
@@ -116,6 +139,15 @@ public:
     juce::Array<juce::File> getUserPresetFiles() const;
 
     //==============================================================================
+    // Cabinet impulse response (your own .wav IR files)
+    void loadIR (const juce::File& file);
+    juce::String getIRName() const;
+
+    // Tuner: the audio thread keeps a small decimated copy of the raw input
+    bool getTunerSamples (float* dest, int numSamples) const;
+    std::atomic<bool> tunerActive { false };
+
+    //==============================================================================
     juce::AudioProcessorValueTreeState apvts;
 
     // Levels for the meters, written by the audio thread
@@ -128,14 +160,20 @@ private:
     void applyFactoryPreset (const FactoryPreset& p);
     void setParamValue (const char* id, float value);
     void updateTone (bool force);
+    void updateCab (bool force);
+    void restoreIRFromState();
+    void feedTuner (const float* data, int numSamples);
 
     std::atomic<float>* getParam (const char* id) { return apvts.getRawParameterValue (id); }
 
     // Parameter pointers (cached)
     std::atomic<float> *pInputGain, *pGate,
                        *pCompOn, *pCompThresh, *pCompRatio, *pCompMakeup,
+                       *pWahOn, *pWahPos, *pWahAuto, *pWahRes,
                        *pDriveOn, *pDrive, *pBlend,
                        *pToneOn, *pBass, *pMid, *pMidFreq, *pTreble,
+                       *pCabOn, *pCabType, *pCabLow, *pCabHigh,
+                       *pReverbOn, *pReverbSize, *pReverbDamp, *pReverbMix,
                        *pMaster;
 
     // DSP
@@ -147,6 +185,12 @@ private:
     juce::dsp::Compressor<float> compressor;
     juce::dsp::Limiter<float>    limiter;
 
+    // wah
+    juce::dsp::StateVariableTPTFilter<float> wahFilter;
+    juce::SmoothedValue<float> wahPosSmooth;
+    float wahEnv = 0.0f, wahAtk = 0.01f, wahRel = 0.001f;
+
+    // drive
     juce::dsp::Oversampling<float> oversampling { 1, 2,
         juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
     juce::SmoothedValue<float> preGainSmooth, blendSmooth;
@@ -155,6 +199,23 @@ private:
     using Filter = juce::dsp::IIR::Filter<float>;
     Filter dcBlocker, lowShelf, midPeak, highShelf;
     float lastBass = 1000.0f, lastMid = 1000.0f, lastMidFreq = 0.0f, lastTreble = 1000.0f;
+
+    // cabinet
+    Filter cabHp, cabPeak1, cabPeak2, cabLp, userHp, userLp;
+    juce::dsp::Convolution convolution;
+    std::atomic<bool> irLoaded { false };
+    int lastCabType = -1;
+    float lastCabLow = -1.0f, lastCabHigh = -1.0f;
+
+    // reverb
+    juce::Reverb reverb;
+
+    // tuner ring buffer (input decimated by 4)
+    static constexpr int tunerRingSize = 2048;
+    std::array<std::atomic<float>, tunerRingSize> tunerRing;
+    std::atomic<int> tunerWrite { 0 };
+    float tunerAcc = 0.0f;
+    int tunerCount = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DBassAudioProcessor)
 };

@@ -11,6 +11,7 @@
       <FILE id="vwctuV" name="PluginEditor.cpp" compile="1" resource="0"
             file="Source/PluginEditor.cpp"/>
       <FILE id="gQhsdt" name="PluginEditor.h" compile="0" resource="0" file="Source/PluginEditor.h"/>
+      <FILE id="tUnr01" name="Tuner.h" compile="0" resource="0" file="Source/Tuner.h"/>
     </GROUP>
   </MAINGROUP>
   <MODULES>

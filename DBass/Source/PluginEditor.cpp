@@ -16,7 +16,8 @@ DBassLookAndFeel::DBassLookAndFeel()
     setColour (juce::PopupMenu::highlightedBackgroundColourId, accent.withAlpha (0.25f));
     setColour (juce::PopupMenu::highlightedTextColourId, text);
     setColour (juce::TextButton::textColourOffId, text);
-    setColour (juce::TextButton::textColourOnId, text);
+    setColour (juce::TextButton::textColourOnId, accent);
+    setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff2b2e35));
     setColour (juce::Slider::textBoxTextColourId, text);
     setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     setColour (juce::AlertWindow::backgroundColourId, juce::Colour (0xff14161a));
@@ -43,8 +44,7 @@ void DBassLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int wi
     const float angle = startAngle + sliderPos * (endAngle - startAngle);
     const float trackR = radius - 2.0f;
 
-    const bool enabled = slider.isEnabled();
-    const float alpha = enabled ? 1.0f : 0.5f;
+    const float alpha = slider.isEnabled() ? 1.0f : 0.5f;
 
     // background track
     juce::Path track;
@@ -95,7 +95,7 @@ void DBassLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& 
 {
     const auto area = b.getLocalBounds().toFloat();
     const auto c = area.getCentre();
-    const float r = 7.0f;
+    const float r = 6.0f;
     const bool on = b.getToggleState();
 
     if (on)
@@ -115,9 +115,13 @@ void DBassLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b,
                                              bool highlighted, bool down)
 {
     auto r = b.getLocalBounds().toFloat().reduced (0.5f);
-    g.setColour (down ? juce::Colour (0xff2b2e35) : highlighted ? juce::Colour (0xff23262c) : juce::Colour (0xff1b1d22));
+    const bool on = b.getToggleState();
+
+    g.setColour (down ? juce::Colour (0xff2b2e35)
+                      : on ? juce::Colour (0xff2b2e35)
+                           : highlighted ? juce::Colour (0xff23262c) : juce::Colour (0xff1b1d22));
     g.fillRoundedRectangle (r, 6.0f);
-    g.setColour (cardEdge);
+    g.setColour (on ? accent : cardEdge);
     g.drawRoundedRectangle (r, 6.0f, 1.0f);
 }
 
@@ -149,9 +153,8 @@ void LedMeter::paint (juce::Graphics& g)
         const float segDb = juce::jmap ((float) (i + 1), 0.0f, (float) segments, -60.0f, 0.0f);
         auto colour = segDb > -3.0f ? ledRed : segDb > -12.0f ? accent : ledGreen;
 
-        const bool lit = displayDb >= segDb - 1.0f;
-        const bool peak = std::abs (peakDb - segDb) < (60.0f / (float) segments) * 0.5f + 0.01f
-                          || (peakDb > segDb - 1.0f && peakDb <= segDb + 1.0f);
+        const bool lit  = displayDb >= segDb - 1.0f;
+        const bool peak = peakDb > segDb - 1.0f && peakDb <= segDb + 1.0f;
 
         auto seg = juce::Rectangle<float> (area.getX(), area.getBottom() - (float) (i + 1) * segH + 1.0f,
                                            area.getWidth(), segH - 2.0f);
@@ -254,28 +257,179 @@ void VUMeter::paint (juce::Graphics& g)
 }
 
 //==============================================================================
+TunerPanel::TunerPanel (DBassAudioProcessor& p) : processor (p)
+{
+    setOpaque (true);
+}
+
+TunerPanel::~TunerPanel() { stopTimer(); }
+
+void TunerPanel::visibilityChanged()
+{
+    if (isVisible())
+    {
+        hasNote = false;
+        missedFrames = 0;
+        startTimerHz (12);
+    }
+    else
+    {
+        stopTimer();
+    }
+}
+
+void TunerPanel::timerCallback()
+{
+    constexpr int numSamples = 1450;      // ~120 ms of the decimated (sr/4) input
+    float buf[numSamples];
+
+    const double sr = processor.getSampleRate();
+    if (sr <= 0.0 || ! processor.getTunerSamples (buf, numSamples))
+        return;
+
+    const auto result = detectPitchYin (buf, numSamples, (float) (sr / 4.0), 28.0f, 500.0f);
+
+    if (result.valid)
+    {
+        const float midi = 69.0f + 12.0f * std::log2 (result.frequency / 440.0f);
+        const int nearest = juce::roundToInt (midi);
+        const float c = (midi - (float) nearest) * 100.0f;
+
+        // jump straight to a new note, smooth within the same note
+        cents = (hasNote && nearest == midiNote) ? cents + 0.4f * (c - cents) : c;
+        midiNote = nearest;
+        frequency = result.frequency;
+        hasNote = true;
+        missedFrames = 0;
+    }
+    else if (++missedFrames > 8)
+    {
+        hasNote = false;
+    }
+
+    repaint();
+}
+
+void TunerPanel::paint (juce::Graphics& g)
+{
+    g.fillAll (bg);
+
+    auto area = getLocalBounds();
+    const auto centreX = (float) area.getCentreX();
+
+    g.setColour (dim);
+    g.setFont (juce::FontOptions (12.0f, juce::Font::bold).withKerningFactor (0.18f));
+    g.drawText ("TUNER   -   OUTPUT IS MUTED WHILE TUNING", area.removeFromTop (60), juce::Justification::centred);
+
+    const bool inTune = hasNote && std::abs (cents) < 5.0f;
+    const auto noteColour = ! hasNote ? dim.withAlpha (0.5f) : inTune ? ledGreen : accent;
+
+    static const char* names[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+
+    // big note name
+    g.setColour (noteColour);
+    g.setFont (juce::FontOptions (150.0f, juce::Font::bold));
+    const juce::String noteText = hasNote ? juce::String (names[((midiNote % 12) + 12) % 12]) : juce::String ("--");
+    g.drawText (noteText, juce::Rectangle<int> (getWidth(), 170).withY (110), juce::Justification::centred);
+
+    if (hasNote)
+    {
+        g.setColour (dim);
+        g.setFont (juce::FontOptions (22.0f, juce::Font::bold));
+        g.drawText (juce::String (midiNote / 12 - 1) + "   -   " + juce::String (frequency, 1) + " Hz",
+                    juce::Rectangle<int> (getWidth(), 30).withY (285), juce::Justification::centred);
+    }
+
+    // cents scale
+    const float barW = juce::jmin (640.0f, (float) getWidth() - 140.0f);
+    const float barY = 370.0f;
+    const float left = centreX - barW / 2.0f;
+
+    g.setColour (Theme::track);
+    g.fillRoundedRectangle (left, barY, barW, 10.0f, 5.0f);
+
+    for (int c = -50; c <= 50; c += 10)
+    {
+        const float x = centreX + (float) c / 50.0f * (barW / 2.0f);
+        g.setColour (c == 0 ? ledGreen : dim.withAlpha (0.7f));
+        g.fillRect (x - 1.0f, barY - (c == 0 ? 16.0f : 8.0f), 2.0f, c == 0 ? 42.0f : 26.0f);
+    }
+
+    if (hasNote)
+    {
+        const float x = centreX + juce::jlimit (-50.0f, 50.0f, cents) / 50.0f * (barW / 2.0f);
+        g.setColour (noteColour.withAlpha (0.3f));
+        g.fillEllipse (x - 18.0f, barY - 13.0f, 36.0f, 36.0f);
+        g.setColour (noteColour);
+        g.fillEllipse (x - 10.0f, barY - 5.0f, 20.0f, 20.0f);
+
+        g.setColour (dim);
+        g.setFont (juce::FontOptions (16.0f));
+        g.drawText ((cents >= 0 ? "+" : "") + juce::String (juce::roundToInt (cents)) + " cents",
+                    juce::Rectangle<int> (getWidth(), 24).withY (430), juce::Justification::centred);
+
+        g.setColour (noteColour);
+        g.setFont (juce::FontOptions (20.0f, juce::Font::bold));
+        g.drawText (inTune ? "IN TUNE" : cents < 0 ? "TOO LOW  (tune up)" : "TOO HIGH  (tune down)",
+                    juce::Rectangle<int> (getWidth(), 28).withY (465), juce::Justification::centred);
+    }
+    else
+    {
+        g.setColour (dim);
+        g.setFont (juce::FontOptions (16.0f));
+        g.drawText ("Play a note...", juce::Rectangle<int> (getWidth(), 24).withY (430), juce::Justification::centred);
+    }
+}
+
+//==============================================================================
 DBassAudioProcessorEditor::DBassAudioProcessorEditor (DBassAudioProcessor& p)
     : AudioProcessorEditor (&p), audioProcessor (p),
-      inMeter (p.inputPeak), outMeter (p.outputPeak), vuMeter (p.outputLevel)
+      inMeter (p.inputPeak), outMeter (p.outputPeak), vuMeter (p.outputLevel), tunerPanel (p)
 {
     setLookAndFeel (&look);
 
-    addKnob (gainKnob,    "GAIN",     ParamIDs::inputGain,     " dB");
-    addKnob (gateKnob,    "GATE",     ParamIDs::gateThreshold, " dB");
-    addKnob (threshKnob,  "THRESH",   ParamIDs::compThreshold, " dB");
-    addKnob (ratioKnob,   "RATIO",    ParamIDs::compRatio,     " :1");
-    addKnob (makeupKnob,  "MAKEUP",   ParamIDs::compMakeup,    " dB");
-    addKnob (driveKnob,   "DRIVE",    ParamIDs::drive,         " %");
-    addKnob (blendKnob,   "BLEND",    ParamIDs::blend,         " %");
-    addKnob (bassKnob,    "BASS",     ParamIDs::bass,          " dB");
-    addKnob (midKnob,     "MID",      ParamIDs::mid,           " dB");
-    addKnob (midFreqKnob, "MID FREQ", ParamIDs::midFreq,       " Hz");
-    addKnob (trebleKnob,  "TREBLE",   ParamIDs::treble,        " dB");
-    addKnob (masterKnob,  "MASTER",   ParamIDs::master,        " dB");
+    addKnob (gainKnob,    "GAIN",      ParamIDs::inputGain,     " dB");
+    addKnob (gateKnob,    "GATE",      ParamIDs::gateThreshold, " dB");
+    addKnob (threshKnob,  "THRESH",    ParamIDs::compThreshold, " dB");
+    addKnob (ratioKnob,   "RATIO",     ParamIDs::compRatio,     " :1");
+    addKnob (makeupKnob,  "MAKEUP",    ParamIDs::compMakeup,    " dB");
+    addKnob (wahPosKnob,  "POSITION",  ParamIDs::wahPos,        " %");
+    addKnob (wahAutoKnob, "AUTO",      ParamIDs::wahAuto,       " %");
+    addKnob (wahResKnob,  "RESONANCE", ParamIDs::wahRes,        "");
+    addKnob (driveKnob,   "DRIVE",     ParamIDs::drive,         " %");
+    addKnob (blendKnob,   "BLEND",     ParamIDs::blend,         " %");
+    addKnob (bassKnob,    "BASS",      ParamIDs::bass,          " dB");
+    addKnob (midKnob,     "MID",       ParamIDs::mid,           " dB");
+    addKnob (midFreqKnob, "MID FREQ",  ParamIDs::midFreq,       " Hz");
+    addKnob (trebleKnob,  "TREBLE",    ParamIDs::treble,        " dB");
+    addKnob (cabLowKnob,  "LOW CUT",   ParamIDs::cabLowCut,     " Hz");
+    addKnob (cabHighKnob, "HIGH CUT",  ParamIDs::cabHighCut,    " Hz");
+    addKnob (sizeKnob,    "SIZE",      ParamIDs::reverbSize,    " %");
+    addKnob (dampKnob,    "DAMPING",   ParamIDs::reverbDamp,    " %");
+    addKnob (mixKnob,     "MIX",       ParamIDs::reverbMix,     " %");
+    addKnob (masterKnob,  "MASTER",    ParamIDs::master,        " dB");
 
-    addPower (compPower,  compPowerAtt,  ParamIDs::compOn);
-    addPower (drivePower, drivePowerAtt, ParamIDs::driveOn);
-    addPower (tonePower,  tonePowerAtt,  ParamIDs::toneOn);
+    addPower (compPower,   compPowerAtt,   ParamIDs::compOn);
+    addPower (wahPower,    wahPowerAtt,    ParamIDs::wahOn);
+    addPower (drivePower,  drivePowerAtt,  ParamIDs::driveOn);
+    addPower (tonePower,   tonePowerAtt,   ParamIDs::toneOn);
+    addPower (cabPower,    cabPowerAtt,    ParamIDs::cabOn);
+    addPower (reverbPower, reverbPowerAtt, ParamIDs::reverbOn);
+
+    // cabinet selector + IR loader
+    cabBox.addItemList ({ "Classic 8x10", "Punch 4x10", "Vintage 1x15", "Modern 2x12", "Custom IR" }, 1);
+    addAndMakeVisible (cabBox);
+    cabBoxAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
+        audioProcessor.apvts, ParamIDs::cabType, cabBox);
+
+    addAndMakeVisible (loadIrButton);
+    loadIrButton.onClick = [this] { chooseIR(); };
+
+    irLabel.setJustificationType (juce::Justification::centred);
+    irLabel.setColour (juce::Label::textColourId, dim);
+    irLabel.setFont (juce::FontOptions (11.0f));
+    irLabel.setMinimumHorizontalScale (0.7f);
+    addAndMakeVisible (irLabel);
 
     addAndMakeVisible (inMeter);
     addAndMakeVisible (outMeter);
@@ -293,26 +447,39 @@ DBassAudioProcessorEditor::DBassAudioProcessorEditor (DBassAudioProcessor& p)
     nextButton.onClick = [this] { stepPreset (+1); };
     saveButton.onClick = [this] { askToSavePreset(); };
 
-    setSize (940, 560);
+    addAndMakeVisible (tunerButton);
+    tunerButton.setClickingTogglesState (true);
+    tunerButton.onClick = [this]
+    {
+        const bool on = tunerButton.getToggleState();
+        audioProcessor.tunerActive = on;
+        tunerPanel.setVisible (on);
+    };
+
+    addChildComponent (tunerPanel);   // hidden until the TUNER button is pressed
+
+    setSize (1038, 690);
     startTimerHz (20);
 }
 
 DBassAudioProcessorEditor::~DBassAudioProcessorEditor()
 {
     stopTimer();
+    audioProcessor.tunerActive = false;
     setLookAndFeel (nullptr);
 }
 
 void DBassAudioProcessorEditor::addKnob (Knob& k, const juce::String& textStr, const char* paramId,
                                          const juce::String& suffix)
 {
+    auto* param = audioProcessor.apvts.getParameter (paramId);
+
     k.slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
     k.slider.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f,
                                   juce::MathConstants<float>::pi * 2.75f, true);
     k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 90, 18);
     k.slider.setTextValueSuffix (suffix);
-    k.slider.setDoubleClickReturnValue (true, audioProcessor.apvts.getParameter (paramId)->convertFrom0to1 (
-                                                  audioProcessor.apvts.getParameter (paramId)->getDefaultValue()));
+    k.slider.setDoubleClickReturnValue (true, param->convertFrom0to1 (param->getDefaultValue()));
     addAndMakeVisible (k.slider);
 
     k.label.setText (textStr, juce::dontSendNotification);
@@ -325,15 +492,13 @@ void DBassAudioProcessorEditor::addKnob (Knob& k, const juce::String& textStr, c
         audioProcessor.apvts, paramId, k.slider);
 }
 
-void DBassAudioProcessorEditor::addPower (juce::ToggleButton& b,
-                                          std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>& a,
-                                          const char* paramId)
+void DBassAudioProcessorEditor::addPower (juce::ToggleButton& b, std::unique_ptr<ButtonAtt>& a, const char* paramId)
 {
     addAndMakeVisible (b);
-    a = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, paramId, b);
+    a = std::make_unique<ButtonAtt> (audioProcessor.apvts, paramId, b);
 }
 
-// Dim the knobs of any module that's switched off
+// Dim the controls of any module that's switched off, keep the IR name current
 void DBassAudioProcessorEditor::timerCallback()
 {
     auto setGroup = [] (bool on, std::initializer_list<Knob*> knobs)
@@ -345,9 +510,42 @@ void DBassAudioProcessorEditor::timerCallback()
         }
     };
 
-    setGroup (compPower.getToggleState(),  { &threshKnob, &ratioKnob, &makeupKnob });
-    setGroup (drivePower.getToggleState(), { &driveKnob, &blendKnob });
-    setGroup (tonePower.getToggleState(),  { &bassKnob, &midKnob, &midFreqKnob, &trebleKnob });
+    setGroup (compPower.getToggleState(),   { &threshKnob, &ratioKnob, &makeupKnob });
+    setGroup (wahPower.getToggleState(),    { &wahPosKnob, &wahAutoKnob, &wahResKnob });
+    setGroup (drivePower.getToggleState(),  { &driveKnob, &blendKnob });
+    setGroup (tonePower.getToggleState(),   { &bassKnob, &midKnob, &midFreqKnob, &trebleKnob });
+    setGroup (cabPower.getToggleState(),    { &cabLowKnob, &cabHighKnob });
+    setGroup (reverbPower.getToggleState(), { &sizeKnob, &dampKnob, &mixKnob });
+
+    const float cabAlpha = cabPower.getToggleState() ? 1.0f : 0.35f;
+    cabBox.setAlpha (cabAlpha);
+    loadIrButton.setAlpha (cabAlpha);
+    irLabel.setAlpha (cabAlpha);
+
+    const auto irName = audioProcessor.getIRName();
+    if (irLabel.getText() != irName)
+        irLabel.setText (irName, juce::dontSendNotification);
+}
+
+//==============================================================================
+void DBassAudioProcessorEditor::chooseIR()
+{
+    irChooser = std::make_unique<juce::FileChooser> ("Choose a cabinet impulse response (.wav)",
+                                                     juce::File::getSpecialLocation (juce::File::userDocumentsDirectory),
+                                                     "*.wav;*.aif;*.aiff;*.flac");
+
+    juce::Component::SafePointer<DBassAudioProcessorEditor> safeThis (this);
+
+    irChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                            [safeThis] (const juce::FileChooser& fc)
+                            {
+                                if (safeThis == nullptr)
+                                    return;
+
+                                const auto file = fc.getResult();
+                                if (file.existsAsFile())
+                                    safeThis->audioProcessor.loadIR (file);
+                            });
 }
 
 //==============================================================================
@@ -483,24 +681,25 @@ void DBassAudioProcessorEditor::paint (juce::Graphics& g)
 
 void DBassAudioProcessorEditor::resized()
 {
-    const int W = getWidth();
+    const int W = getWidth(), H = getHeight();
 
     // header controls
-    saveButton.setBounds (W - 48 - 72, 16, 72, 30);
-    nextButton.setBounds (W / 2 + 150 + 6, 16, 32, 30);
-    presetBox.setBounds  (W / 2 - 150, 16, 300, 30);
-    prevButton.setBounds (W / 2 - 150 - 6 - 32, 16, 32, 30);
+    saveButton.setBounds  (W - 52 - 72, 16, 72, 30);
+    tunerButton.setBounds (W - 52 - 72 - 8 - 78, 16, 78, 30);
+    nextButton.setBounds  (W / 2 + 150 + 6, 16, 32, 30);
+    presetBox.setBounds   (W / 2 - 150, 16, 300, 30);
+    prevButton.setBounds  (W / 2 - 150 - 6 - 32, 16, 32, 30);
 
     // meters at the edges
-    inMeter.setBounds  (16, 90, 20, 440);
-    outMeter.setBounds (W - 36, 90, 20, 440);
+    inMeter.setBounds  (16, 90, 20, H - 90 - 24);
+    outMeter.setBounds (W - 36, 90, 20, H - 90 - 24);
 
-    // 7-column grid for the modules
-    const int gap = 12;
+    // 8-column grid for the modules, 3 rows
+    const int gap = 10;
     const int contentX = 52, contentW = W - 2 * contentX;
-    const int cw = (contentW - 6 * gap) / 7;
-    const int rowH = 222;
-    const int row1 = 74, row2 = row1 + rowH + gap;
+    const int cw = (contentW - 7 * gap) / 8;
+    const int rowH = 190;
+    const int row1 = 74, row2 = row1 + rowH + gap, row3 = row2 + rowH + gap;
 
     auto colX = [&] (int col) { return contentX + col * (cw + gap); };
     auto span = [&] (int n)   { return n * cw + (n - 1) * gap; };
@@ -513,13 +712,17 @@ void DBassAudioProcessorEditor::resized()
 
     addCard ("INPUT",      0, 2, row1);
     addCard ("COMPRESSOR", 2, 3, row1);
-    addCard ("PREAMP",     5, 2, row1);
-    addCard ("TONE",       0, 4, row2);
-    addCard ("OUTPUT",     4, 3, row2);
+    addCard ("WAH",        5, 3, row1);
+    addCard ("PREAMP",     0, 2, row2);
+    addCard ("TONE",       2, 4, row2);
+    addCard ("LEVEL",      6, 2, row2);
+    addCard ("CABINET",    0, 3, row3);
+    addCard ("REVERB",     3, 3, row3);
+    addCard ("OUTPUT",     6, 2, row3);
 
-    auto place = [&] (Knob& k, int col, int rowY)
+    auto place = [&] (Knob& k, int col, int rowY, int nCols = 1)
     {
-        juce::Rectangle<int> cell (colX (col), rowY + 36, cw, rowH - 36 - 8);
+        juce::Rectangle<int> cell (colX (col), rowY + 36, span (nCols), rowH - 36 - 8);
         k.label.setBounds (cell.removeFromBottom (20));
         k.slider.setBounds (cell);
     };
@@ -529,23 +732,46 @@ void DBassAudioProcessorEditor::resized()
     place (threshKnob, 2, row1);
     place (ratioKnob,  3, row1);
     place (makeupKnob, 4, row1);
-    place (driveKnob,  5, row1);
-    place (blendKnob,  6, row1);
+    place (wahPosKnob,  5, row1);
+    place (wahAutoKnob, 6, row1);
+    place (wahResKnob,  7, row1);
 
-    place (bassKnob,    0, row2);
-    place (midKnob,     1, row2);
-    place (midFreqKnob, 2, row2);
-    place (trebleKnob,  3, row2);
-    place (masterKnob,  6, row2);
+    place (driveKnob,   0, row2);
+    place (blendKnob,   1, row2);
+    place (bassKnob,    2, row2);
+    place (midKnob,     3, row2);
+    place (midFreqKnob, 4, row2);
+    place (trebleKnob,  5, row2);
+    vuMeter.setBounds (colX (6) + 8, row2 + 42, span (2) - 16, rowH - 42 - 12);
 
-    vuMeter.setBounds (colX (4) + 6, row2 + 44, span (2) - 12, rowH - 44 - 14);
+    // cabinet card: selector column + two knobs
+    {
+        const int x = colX (0) + 10, w = cw - 20;
+        cabBox.setBounds (x, row3 + 46, w, 28);
+        loadIrButton.setBounds (x, row3 + 82, w, 28);
+        irLabel.setBounds (x - 4, row3 + 116, w + 8, 34);
+    }
+    place (cabLowKnob,  1, row3);
+    place (cabHighKnob, 2, row3);
+
+    place (sizeKnob, 3, row3);
+    place (dampKnob, 4, row3);
+    place (mixKnob,  5, row3);
+
+    place (masterKnob, 6, row3, 2);
 
     // power switches in the card headers
     auto power = [&] (juce::ToggleButton& b, int col, int n, int rowY)
     {
         b.setBounds (colX (col) + span (n) - 16 - 22, rowY + 5, 22, 22);
     };
-    power (compPower,  2, 3, row1);
-    power (drivePower, 5, 2, row1);
-    power (tonePower,  0, 4, row2);
+    power (compPower,   2, 3, row1);
+    power (wahPower,    5, 3, row1);
+    power (drivePower,  0, 2, row2);
+    power (tonePower,   2, 4, row2);
+    power (cabPower,    0, 3, row3);
+    power (reverbPower, 3, 3, row3);
+
+    // tuner covers everything below the header
+    tunerPanel.setBounds (0, 63, W, H - 63);
 }

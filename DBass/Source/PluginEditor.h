@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
+#include "Tuner.h"
 
 //==============================================================================
 namespace Theme
@@ -75,6 +76,29 @@ private:
 };
 
 //==============================================================================
+// Full-screen tuner: big note name, cents needle, frequency.
+class TunerPanel : public juce::Component, private juce::Timer
+{
+public:
+    explicit TunerPanel (DBassAudioProcessor& p);
+    ~TunerPanel() override;
+
+    void paint (juce::Graphics&) override;
+    void visibilityChanged() override;
+
+private:
+    void timerCallback() override;
+
+    DBassAudioProcessor& processor;
+
+    bool  hasNote = false;
+    int   missedFrames = 0;
+    float frequency = 0.0f;
+    float cents = 0.0f;          // smoothed, -50..+50
+    int   midiNote = 0;
+};
+
+//==============================================================================
 class DBassAudioProcessorEditor  : public juce::AudioProcessorEditor,
                                    private juce::Timer
 {
@@ -99,30 +123,44 @@ private:
         juce::Rectangle<int> bounds;
     };
 
+    using ButtonAtt = juce::AudioProcessorValueTreeState::ButtonAttachment;
+
     void timerCallback() override;
     void addKnob (Knob& k, const juce::String& text, const char* paramId, const juce::String& suffix);
-    void addPower (juce::ToggleButton& b,
-                   std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>& a,
-                   const char* paramId);
+    void addPower (juce::ToggleButton& b, std::unique_ptr<ButtonAtt>& a, const char* paramId);
     void refreshPresetList (const juce::String& selectName = {});
     void presetChosen();
     void stepPreset (int delta);
     void askToSavePreset();
+    void chooseIR();
 
     DBassAudioProcessor& audioProcessor;
     DBassLookAndFeel look;
 
-    Knob gainKnob, gateKnob, threshKnob, ratioKnob, makeupKnob,
-         driveKnob, blendKnob, bassKnob, midKnob, midFreqKnob, trebleKnob, masterKnob;
+    Knob gainKnob, gateKnob,
+         threshKnob, ratioKnob, makeupKnob,
+         wahPosKnob, wahAutoKnob, wahResKnob,
+         driveKnob, blendKnob,
+         bassKnob, midKnob, midFreqKnob, trebleKnob,
+         cabLowKnob, cabHighKnob,
+         sizeKnob, dampKnob, mixKnob,
+         masterKnob;
 
-    juce::ToggleButton compPower, drivePower, tonePower;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> compPowerAtt, drivePowerAtt, tonePowerAtt;
+    juce::ToggleButton compPower, wahPower, drivePower, tonePower, cabPower, reverbPower;
+    std::unique_ptr<ButtonAtt> compPowerAtt, wahPowerAtt, drivePowerAtt, tonePowerAtt, cabPowerAtt, reverbPowerAtt;
+
+    juce::ComboBox cabBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> cabBoxAtt;
+    juce::TextButton loadIrButton { "LOAD IR" };
+    juce::Label irLabel;
+    std::unique_ptr<juce::FileChooser> irChooser;
 
     LedMeter inMeter, outMeter;
     VUMeter  vuMeter;
+    TunerPanel tunerPanel;
 
     juce::ComboBox   presetBox;
-    juce::TextButton prevButton { "<" }, nextButton { ">" }, saveButton { "SAVE" };
+    juce::TextButton prevButton { "<" }, nextButton { ">" }, saveButton { "SAVE" }, tunerButton { "TUNER" };
     juce::Array<juce::File> userPresetFiles;
 
     std::vector<Card> cards;
