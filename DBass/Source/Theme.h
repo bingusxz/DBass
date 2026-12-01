@@ -18,3 +18,13 @@ namespace Theme
     inline const juce::Colour ledGreen   { 0xff3ddc84 };
     inline const juce::Colour ledRed     { 0xffff4d3d };
 }
+
+// Retro amp palette (Marshall plexi style): black tolex, brushed gold faceplate, black ink
+namespace Retro
+{
+    inline const juce::Colour ink       { 0xff1b1408 };
+    inline const juce::Colour goldLight { 0xffe8c987 };
+    inline const juce::Colour goldDark  { 0xffb9893f };
+    inline const juce::Colour cream     { 0xffefe3c2 };
+    inline const juce::Colour black     { 0xff0b0b0b };
+}

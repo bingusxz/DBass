@@ -4,24 +4,71 @@
 using namespace Theme;
 
 //==============================================================================
+// Pre-rendered textures: black tolex (vinyl) and brushed gold faceplate
+namespace
+{
+    juce::Image makeTolex()
+    {
+        juce::Image img (juce::Image::RGB, 160, 160, false);
+        juce::Graphics g (img);
+        g.fillAll (juce::Colour (0xff121212));
+
+        juce::Random r (7);
+        for (int i = 0; i < 5200; ++i)
+        {
+            const int x = r.nextInt (160), y = r.nextInt (160);
+            g.setColour (juce::Colour::greyLevel (0.04f + r.nextFloat() * 0.13f));
+            g.fillRect (x, y, 1 + r.nextInt (2), 1 + r.nextInt (2));
+        }
+        return img;
+    }
+
+    juce::Image makeFaceplate (int w, int h)
+    {
+        w = juce::jmax (1, w);
+        h = juce::jmax (1, h);
+
+        juce::Image img (juce::Image::RGB, w, h, false);
+        juce::Graphics g (img);
+
+        g.setGradientFill (juce::ColourGradient (Retro::goldLight, 0.0f, 0.0f,
+                                                 Retro::goldDark, 0.0f, (float) h, false));
+        g.fillAll();
+
+        // horizontal brushed-metal streaks
+        juce::Random r (11);
+        for (int y = 0; y < h; ++y)
+        {
+            const float a = r.nextFloat() * 0.10f;
+            g.setColour (r.nextBool() ? juce::Colours::white.withAlpha (a) : juce::Colours::black.withAlpha (a));
+            g.drawHorizontalLine (y, 0.0f, (float) w);
+        }
+        return img;
+    }
+}
+
+//==============================================================================
 DBassLookAndFeel::DBassLookAndFeel()
 {
-    setColour (juce::ComboBox::backgroundColourId, juce::Colour (0xff14161a));
-    setColour (juce::ComboBox::textColourId, text);
-    setColour (juce::ComboBox::outlineColourId, cardEdge);
-    setColour (juce::ComboBox::arrowColourId, dim);
-    setColour (juce::PopupMenu::backgroundColourId, juce::Colour (0xff14161a));
-    setColour (juce::PopupMenu::textColourId, text);
-    setColour (juce::PopupMenu::headerTextColourId, accent);
-    setColour (juce::PopupMenu::highlightedBackgroundColourId, accent.withAlpha (0.25f));
-    setColour (juce::PopupMenu::highlightedTextColourId, text);
-    setColour (juce::TextButton::textColourOffId, text);
-    setColour (juce::TextButton::textColourOnId, accent);
-    setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff2b2e35));
-    setColour (juce::Slider::textBoxTextColourId, text);
-    setColour (juce::Slider::textBoxBackgroundColourId, juce::Colour (0xff101216));
-    setColour (juce::Slider::textBoxOutlineColourId, cardEdge);
-    setColour (juce::Slider::textBoxHighlightColourId, accent.withAlpha (0.35f));
+    setColour (juce::ComboBox::backgroundColourId, Retro::black);
+    setColour (juce::ComboBox::textColourId, Retro::cream);
+    setColour (juce::ComboBox::outlineColourId, Retro::goldDark);
+    setColour (juce::ComboBox::arrowColourId, Retro::goldLight);
+    setColour (juce::PopupMenu::backgroundColourId, Retro::black);
+    setColour (juce::PopupMenu::textColourId, Retro::cream);
+    setColour (juce::PopupMenu::headerTextColourId, Retro::goldLight);
+    setColour (juce::PopupMenu::highlightedBackgroundColourId, Retro::goldDark.withAlpha (0.5f));
+    setColour (juce::PopupMenu::highlightedTextColourId, Retro::cream);
+    setColour (juce::TextButton::textColourOffId, Retro::goldLight);
+    setColour (juce::TextButton::textColourOnId, Retro::cream);
+    setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff2a2112));
+
+    // value read-outs under the knobs: little black recessed displays
+    setColour (juce::Slider::textBoxTextColourId, Retro::cream);
+    setColour (juce::Slider::textBoxBackgroundColourId, Retro::black);
+    setColour (juce::Slider::textBoxOutlineColourId, juce::Colour (0xff4a3a1c));
+    setColour (juce::Slider::textBoxHighlightColourId, Retro::goldDark.withAlpha (0.5f));
+
     setColour (juce::AlertWindow::backgroundColourId, juce::Colour (0xff14161a));
     setColour (juce::AlertWindow::textColourId, text);
     setColour (juce::AlertWindow::outlineColourId, cardEdge);
@@ -33,84 +80,104 @@ DBassLookAndFeel::DBassLookAndFeel()
 
 juce::Font DBassLookAndFeel::getLabelFont (juce::Label&)
 {
-    return juce::Font (juce::FontOptions (12.5f));
+    return juce::Font (juce::FontOptions (12.0f, juce::Font::bold));
 }
 
+// Marshall-style knob: black knurled skirt, gold cap, white pointer, printed 0-10 scale
 void DBassLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
                                          float sliderPos, float startAngle, float endAngle,
                                          juce::Slider& slider)
 {
-    auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).reduced (8.0f);
-    const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) / 2.0f;
+    auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).reduced (2.0f);
+    const float R = juce::jmin (bounds.getWidth(), bounds.getHeight()) / 2.0f;
     const auto centre = bounds.getCentre();
     const float angle = startAngle + sliderPos * (endAngle - startAngle);
-    const float trackR = radius - 2.0f;
+    const float alpha = slider.isEnabled() ? 1.0f : 0.45f;
 
-    const float alpha = slider.isEnabled() ? 1.0f : 0.5f;
+    const float bodyR = R * 0.58f;
 
-    // background track
-    juce::Path track;
-    track.addCentredArc (centre.x, centre.y, trackR, trackR, 0.0f, startAngle, endAngle, true);
-    g.setColour (Theme::track);
-    g.strokePath (track, juce::PathStrokeType (3.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-
-    // value arc (bipolar knobs light up from the centre)
-    const bool bipolar = slider.getMinimum() < 0.0 && std::abs (slider.getMinimum() + slider.getMaximum()) < 1.0e-6;
-    float from = startAngle, to = angle;
-    if (bipolar)
+    // printed scale: ticks 0..10, numbers on even steps
+    g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
+    for (int i = 0; i <= 10; ++i)
     {
-        const float mid = startAngle + 0.5f * (endAngle - startAngle);
-        from = juce::jmin (mid, angle);
-        to   = juce::jmax (mid, angle);
+        const float a = startAngle + (float) i / 10.0f * (endAngle - startAngle);
+        const bool major = (i % 2) == 0;
+
+        g.setColour (Retro::ink.withAlpha (alpha));
+        g.drawLine (juce::Line<float> (centre.getPointOnCircumference (bodyR + 5.0f, a),
+                                       centre.getPointOnCircumference (bodyR + (major ? 11.0f : 9.0f), a)),
+                    major ? 1.7f : 1.0f);
+
+        if (major)
+            g.drawText (juce::String (i),
+                        juce::Rectangle<float> (16.0f, 12.0f).withCentre (centre.getPointOnCircumference (bodyR + 20.0f, a)),
+                        juce::Justification::centred);
     }
 
-    if (to - from > 0.001f)
-    {
-        juce::Path value;
-        value.addCentredArc (centre.x, centre.y, trackR, trackR, 0.0f, from, to, true);
-        g.setColour (accent.withAlpha (0.22f * alpha));
-        g.strokePath (value, juce::PathStrokeType (8.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        g.setColour (accent.withAlpha (alpha));
-        g.strokePath (value, juce::PathStrokeType (3.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    }
+    // shadow
+    g.setColour (juce::Colours::black.withAlpha (0.45f * alpha));
+    g.fillEllipse (centre.x - bodyR - 1.0f, centre.y - bodyR + 2.5f, bodyR * 2.0f + 2.0f, bodyR * 2.0f + 2.0f);
 
-    // knob body
-    const float bodyR = trackR - 9.0f;
-    g.setColour (juce::Colours::black.withAlpha (0.45f));
-    g.fillEllipse (centre.x - bodyR, centre.y - bodyR + 3.0f, bodyR * 2.0f, bodyR * 2.0f);
-
-    g.setGradientFill (juce::ColourGradient (knobTop, centre.x, centre.y - bodyR,
-                                             knobBottom, centre.x, centre.y + bodyR, false));
+    // black body
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3d3d3d), centre.x - bodyR * 0.4f, centre.y - bodyR * 0.5f,
+                                             juce::Colour (0xff050505), centre.x + bodyR, centre.y + bodyR, true));
     g.fillEllipse (centre.x - bodyR, centre.y - bodyR, bodyR * 2.0f, bodyR * 2.0f);
 
-    g.setColour (juce::Colours::white.withAlpha (0.10f));
-    g.drawEllipse (centre.x - bodyR, centre.y - bodyR, bodyR * 2.0f, bodyR * 2.0f, 1.0f);
+    // knurled edge
+    g.setColour (juce::Colours::white.withAlpha (0.13f));
+    for (int k = 0; k < 48; ++k)
+    {
+        const float a = (float) k / 48.0f * juce::MathConstants<float>::twoPi;
+        g.drawLine (juce::Line<float> (centre.getPointOnCircumference (bodyR * 0.90f, a),
+                                       centre.getPointOnCircumference (bodyR * 0.99f, a)), 1.0f);
+    }
 
-    // pointer
-    const auto p1 = centre.getPointOnCircumference (bodyR * 0.40f, angle);
-    const auto p2 = centre.getPointOnCircumference (bodyR * 0.88f, angle);
-    g.setColour (text.withAlpha (alpha));
-    g.drawLine (juce::Line<float> (p1, p2), 2.5f);
+    // gold cap
+    const float capR = bodyR * 0.56f;
+    g.setGradientFill (juce::ColourGradient (Retro::goldLight, centre.x - capR, centre.y - capR,
+                                             Retro::goldDark, centre.x + capR, centre.y + capR, false));
+    g.fillEllipse (centre.x - capR, centre.y - capR, capR * 2.0f, capR * 2.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.55f));
+    g.drawEllipse (centre.x - capR, centre.y - capR, capR * 2.0f, capR * 2.0f, 1.2f);
+
+    // white pointer line along the skirt
+    g.setColour (juce::Colours::white.withAlpha (alpha));
+    g.drawLine (juce::Line<float> (centre.getPointOnCircumference (capR + 1.5f, angle),
+                                   centre.getPointOnCircumference (bodyR * 0.95f, angle)), 3.0f);
 }
 
+// Red jewel pilot lamp in a chrome bezel
 void DBassLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& b, bool highlighted, bool)
 {
-    const auto area = b.getLocalBounds().toFloat();
-    const auto c = area.getCentre();
-    const float r = 6.0f;
+    const auto c = b.getLocalBounds().toFloat().getCentre();
+    const float r = 7.5f;
     const bool on = b.getToggleState();
+
+    // chrome bezel
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xfff4f4f4), c.x - r - 3.0f, c.y - r - 3.0f,
+                                             juce::Colour (0xff6a6a6a), c.x + r + 3.0f, c.y + r + 3.0f, false));
+    g.fillEllipse (c.x - r - 3.0f, c.y - r - 3.0f, (r + 3.0f) * 2.0f, (r + 3.0f) * 2.0f);
 
     if (on)
     {
-        g.setColour (accent.withAlpha (0.25f));
-        g.fillEllipse (c.x - r - 4.0f, c.y - r - 4.0f, (r + 4.0f) * 2.0f, (r + 4.0f) * 2.0f);
+        g.setColour (juce::Colour (0xffff3b2a).withAlpha (0.30f));
+        g.fillEllipse (c.x - r - 7.0f, c.y - r - 7.0f, (r + 7.0f) * 2.0f, (r + 7.0f) * 2.0f);
     }
 
-    g.setColour (on ? accent : juce::Colour (0xff3a3d45));
+    g.setGradientFill (on ? juce::ColourGradient (juce::Colour (0xffff7a66), c.x - 2.0f, c.y - 3.0f,
+                                                  juce::Colour (0xffa80f06), c.x + r, c.y + r, true)
+                          : juce::ColourGradient (juce::Colour (0xff5a1a14), c.x - 2.0f, c.y - 3.0f,
+                                                  juce::Colour (0xff240806), c.x + r, c.y + r, true));
     g.fillEllipse (c.x - r, c.y - r, r * 2.0f, r * 2.0f);
 
-    g.setColour (highlighted ? text : dim);
-    g.drawEllipse (c.x - r - 2.0f, c.y - r - 2.0f, (r + 2.0f) * 2.0f, (r + 2.0f) * 2.0f, 1.0f);
+    g.setColour (juce::Colours::white.withAlpha (on ? 0.55f : 0.2f));
+    g.fillEllipse (c.x - 4.0f, c.y - 5.5f, 5.0f, 3.0f);
+
+    if (highlighted)
+    {
+        g.setColour (juce::Colours::white.withAlpha (0.4f));
+        g.drawEllipse (c.x - r - 3.0f, c.y - r - 3.0f, (r + 3.0f) * 2.0f, (r + 3.0f) * 2.0f, 1.0f);
+    }
 }
 
 void DBassLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&,
@@ -119,12 +186,11 @@ void DBassLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b,
     auto r = b.getLocalBounds().toFloat().reduced (0.5f);
     const bool on = b.getToggleState();
 
-    g.setColour (down ? juce::Colour (0xff2b2e35)
-                      : on ? juce::Colour (0xff2b2e35)
-                           : highlighted ? juce::Colour (0xff23262c) : juce::Colour (0xff1b1d22));
-    g.fillRoundedRectangle (r, 6.0f);
-    g.setColour (on ? accent : cardEdge);
-    g.drawRoundedRectangle (r, 6.0f, 1.0f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (down || on ? 0xff2c2314 : highlighted ? 0xff25201a : 0xff1b1814), 0.0f, r.getY(),
+                                             juce::Colour (0xff0a0908), 0.0f, r.getBottom(), false));
+    g.fillRoundedRectangle (r, 4.0f);
+    g.setColour (on ? Retro::goldLight : Retro::goldDark);
+    g.drawRoundedRectangle (r, 4.0f, on ? 1.6f : 1.0f);
 }
 
 //==============================================================================
@@ -184,11 +250,11 @@ void VUMeter::paint (juce::Graphics& g)
 {
     auto area = getLocalBounds().toFloat().reduced (1.0f);
 
-    // bezel
+    // chrome-ish black bezel
     g.setColour (juce::Colour (0xff0a0b0d));
     g.fillRoundedRectangle (area, 8.0f);
-    g.setColour (cardEdge);
-    g.drawRoundedRectangle (area, 8.0f, 1.5f);
+    g.setColour (juce::Colour (0xff6a6a6a));
+    g.drawRoundedRectangle (area, 8.0f, 2.0f);
 
     auto face = area.reduced (7.0f);
 
@@ -389,6 +455,7 @@ DBassAudioProcessorEditor::DBassAudioProcessorEditor (DBassAudioProcessor& p)
       inMeter (p.inputPeak), outMeter (p.outputPeak), vuMeter (p.outputLevel), tunerPanel (p), learnPanel (p)
 {
     setLookAndFeel (&look);
+    tolexTile = makeTolex();
 
     addKnob (gainKnob,    "GAIN",      ParamIDs::inputGain,     " dB");
     addKnob (gateKnob,    "GATE",      ParamIDs::gateThreshold, " dB");
@@ -428,8 +495,8 @@ DBassAudioProcessorEditor::DBassAudioProcessorEditor (DBassAudioProcessor& p)
     loadIrButton.onClick = [this] { chooseIR(); };
 
     irLabel.setJustificationType (juce::Justification::centred);
-    irLabel.setColour (juce::Label::textColourId, dim);
-    irLabel.setFont (juce::FontOptions (11.0f));
+    irLabel.setColour (juce::Label::textColourId, Retro::ink);
+    irLabel.setFont (juce::FontOptions (11.0f, juce::Font::bold));
     irLabel.setMinimumHorizontalScale (0.7f);
     addAndMakeVisible (irLabel);
 
@@ -472,7 +539,7 @@ DBassAudioProcessorEditor::DBassAudioProcessorEditor (DBassAudioProcessor& p)
     addChildComponent (learnPanel);   // hidden until the LEARN tab is chosen
     addChildComponent (tunerPanel);   // hidden until the TUNER button is pressed (drawn on top)
 
-    setSize (1038, 690);
+    setSize (1038, 700);
     startTimerHz (20);
 }
 
@@ -491,15 +558,16 @@ void DBassAudioProcessorEditor::addKnob (Knob& k, const juce::String& textStr, c
     k.slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
     k.slider.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f,
                                   juce::MathConstants<float>::pi * 2.75f, true);
-    k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 90, 18);
+    k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 84, 18);
     k.slider.setTextValueSuffix (suffix);
     k.slider.setDoubleClickReturnValue (true, param->convertFrom0to1 (param->getDefaultValue()));
     addAndMakeVisible (k.slider);
 
+    // screen-printed name in black ink on the gold panel
     k.label.setText (textStr, juce::dontSendNotification);
     k.label.setJustificationType (juce::Justification::centred);
-    k.label.setColour (juce::Label::textColourId, dim);
-    k.label.setFont (juce::FontOptions (11.5f, juce::Font::bold).withKerningFactor (0.10f));
+    k.label.setColour (juce::Label::textColourId, Retro::ink);
+    k.label.setFont (juce::FontOptions (12.0f, juce::Font::bold).withKerningFactor (0.10f));
     addAndMakeVisible (k.label);
 
     k.attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
@@ -519,8 +587,8 @@ void DBassAudioProcessorEditor::timerCallback()
     {
         for (auto* k : knobs)
         {
-            k->slider.setAlpha (on ? 1.0f : 0.35f);
-            k->label.setAlpha  (on ? 1.0f : 0.35f);
+            k->slider.setAlpha (on ? 1.0f : 0.45f);
+            k->label.setAlpha  (on ? 1.0f : 0.45f);
         }
     };
 
@@ -531,7 +599,7 @@ void DBassAudioProcessorEditor::timerCallback()
     setGroup (cabPower.getToggleState(),    { &cabLowKnob, &cabHighKnob });
     setGroup (reverbPower.getToggleState(), { &sizeKnob, &dampKnob, &mixKnob });
 
-    const float cabAlpha = cabPower.getToggleState() ? 1.0f : 0.35f;
+    const float cabAlpha = cabPower.getToggleState() ? 1.0f : 0.45f;
     cabBox.setAlpha (cabAlpha);
     loadIrButton.setAlpha (cabAlpha);
     irLabel.setAlpha (cabAlpha);
@@ -655,41 +723,61 @@ void DBassAudioProcessorEditor::askToSavePreset()
 //==============================================================================
 void DBassAudioProcessorEditor::paint (juce::Graphics& g)
 {
-    // background
-    g.setGradientFill (juce::ColourGradient (bgTop, 0.0f, 0.0f, bg, 0.0f, (float) getHeight(), false));
+    // black tolex covering the whole cabinet
+    g.setTiledImageFill (tolexTile, 0, 0, 1.0f);
     g.fillAll();
 
-    // header
-    g.setColour (cardEdge);
-    g.fillRect (0, 62, getWidth(), 1);
+    // white piping around the faceplate
+    const auto plateF = plate.toFloat();
+    g.setColour (Retro::black);
+    g.drawRoundedRectangle (plateF.expanded (4.5f), 7.0f, 3.0f);
+    g.setColour (Retro::cream);
+    g.drawRoundedRectangle (plateF.expanded (2.0f), 6.0f, 2.2f);
 
-    g.setColour (text);
-    g.setFont (juce::FontOptions (24.0f, juce::Font::bold).withKerningFactor (0.22f));
-    g.drawText ("DBASS", 48, 12, 160, 30, juce::Justification::centredLeft);
-    g.setColour (accent);
-    g.fillRect (48, 44, 22, 2);
+    // brushed gold faceplate
+    g.setFillType (juce::FillType (faceplateImage, juce::AffineTransform::translation ((float) plate.getX(), (float) plate.getY())));
+    g.fillRoundedRectangle (plateF, 5.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.55f));
+    g.drawRoundedRectangle (plateF.reduced (0.5f), 5.0f, 1.2f);
 
-    // meter captions
-    g.setColour (dim);
+    // corner screws
+    for (auto p : { juce::Point<float> (plateF.getX() + 11.0f, plateF.getY() + 11.0f),
+                    juce::Point<float> (plateF.getRight() - 11.0f, plateF.getY() + 11.0f),
+                    juce::Point<float> (plateF.getX() + 11.0f, plateF.getBottom() - 11.0f),
+                    juce::Point<float> (plateF.getRight() - 11.0f, plateF.getBottom() - 11.0f) })
+    {
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xfff2f2f2), p.x - 4.5f, p.y - 4.5f,
+                                                 juce::Colour (0xff6c6c6c), p.x + 4.5f, p.y + 4.5f, false));
+        g.fillEllipse (p.x - 4.5f, p.y - 4.5f, 9.0f, 9.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.7f));
+        g.drawLine (p.x - 3.0f, p.y + 1.0f, p.x + 3.0f, p.y - 1.0f, 1.3f);
+    }
+
+    // logo: white script on the tolex
+    const juce::Font logoFont (juce::FontOptions ("Segoe Script", 34.0f, juce::Font::bold));
+    g.setFont (logoFont);
+    g.setColour (juce::Colours::black.withAlpha (0.8f));
+    g.drawText ("DBass", 50, 12, 200, 44, juce::Justification::centredLeft);
+    g.setColour (juce::Colours::white);
+    g.drawText ("DBass", 48, 10, 200, 44, juce::Justification::centredLeft);
+
+    // meter captions on the tolex
+    g.setColour (Retro::goldLight);
     g.setFont (juce::FontOptions (10.5f, juce::Font::bold).withKerningFactor (0.12f));
-    g.drawText ("IN",  12, 70, 28, 14, juce::Justification::centred);
-    g.drawText ("OUT", getWidth() - 40, 70, 28, 14, juce::Justification::centred);
+    g.drawText ("IN",  6, 70, 28, 14, juce::Justification::centred);
+    g.drawText ("OUT", getWidth() - 34, 70, 28, 14, juce::Justification::centred);
 
-    // module cards
+    // screen-printed section boxes
     for (const auto& c : cards)
     {
         auto r = c.bounds.toFloat();
-        g.setColour (card);
-        g.fillRoundedRectangle (r, 9.0f);
-        g.setColour (cardEdge);
-        g.drawRoundedRectangle (r.reduced (0.5f), 9.0f, 1.0f);
+        g.setColour (Retro::ink.withAlpha (0.85f));
+        g.drawRoundedRectangle (r.reduced (0.8f), 4.0f, 1.6f);
 
-        g.setColour (dim);
-        g.setFont (juce::FontOptions (11.5f, juce::Font::bold).withKerningFactor (0.18f));
-        g.drawText (c.title, c.bounds.getX() + 16, c.bounds.getY() + 8, 160, 18, juce::Justification::centredLeft);
+        g.setFont (juce::FontOptions (12.0f, juce::Font::bold).withKerningFactor (0.20f));
+        g.drawText (c.title, c.bounds.getX() + 14, c.bounds.getY() + 7, 170, 18, juce::Justification::centredLeft);
 
-        g.setColour (cardEdge);
-        g.fillRect (c.bounds.getX() + 1, c.bounds.getY() + 32, c.bounds.getWidth() - 2, 1);
+        g.fillRect (c.bounds.getX() + 1, c.bounds.getY() + 31, c.bounds.getWidth() - 2, 1);
     }
 }
 
@@ -697,25 +785,29 @@ void DBassAudioProcessorEditor::resized()
 {
     const int W = getWidth(), H = getHeight();
 
-    // header controls
-    ampTab.setBounds   (190, 16, 60, 30);
-    learnTab.setBounds (254, 16, 70, 30);
+    // faceplate (images are regenerated when the size changes)
+    plate = { 40, 66, W - 80, H - 66 - 10 };
+    faceplateImage = makeFaceplate (plate.getWidth(), plate.getHeight());
+
+    // header controls (on the tolex)
+    ampTab.setBounds   (200, 16, 60, 30);
+    learnTab.setBounds (264, 16, 70, 30);
     saveButton.setBounds  (W - 52 - 72, 16, 72, 30);
     tunerButton.setBounds (W - 52 - 72 - 8 - 78, 16, 78, 30);
-    nextButton.setBounds  (W / 2 + 150 + 6, 16, 32, 30);
-    presetBox.setBounds   (W / 2 - 150, 16, 300, 30);
-    prevButton.setBounds  (W / 2 - 150 - 6 - 32, 16, 32, 30);
+    nextButton.setBounds  (W / 2 + 150 + 6 + 40, 16, 32, 30);
+    presetBox.setBounds   (W / 2 - 150 + 40, 16, 300, 30);
+    prevButton.setBounds  (W / 2 - 150 - 6 - 32 + 40, 16, 32, 30);
 
-    // meters at the edges
-    inMeter.setBounds  (16, 90, 20, H - 90 - 24);
-    outMeter.setBounds (W - 36, 90, 20, H - 90 - 24);
+    // LED meters on the tolex at the sides
+    inMeter.setBounds  (10, 90, 18, H - 90 - 24);
+    outMeter.setBounds (W - 28, 90, 18, H - 90 - 24);
 
     // 8-column grid for the modules, 3 rows
     const int gap = 10;
-    const int contentX = 52, contentW = W - 2 * contentX;
+    const int contentX = 62, contentW = W - 2 * contentX;
     const int cw = (contentW - 7 * gap) / 8;
     const int rowH = 190;
-    const int row1 = 74, row2 = row1 + rowH + gap, row3 = row2 + rowH + gap;
+    const int row1 = 86, row2 = row1 + rowH + gap, row3 = row2 + rowH + gap;
 
     auto colX = [&] (int col) { return contentX + col * (cw + gap); };
     auto span = [&] (int n)   { return n * cw + (n - 1) * gap; };
@@ -738,8 +830,8 @@ void DBassAudioProcessorEditor::resized()
 
     auto place = [&] (Knob& k, int col, int rowY, int nCols = 1)
     {
-        juce::Rectangle<int> cell (colX (col), rowY + 36, span (nCols), rowH - 36 - 8);
-        k.label.setBounds (cell.removeFromBottom (20));
+        juce::Rectangle<int> cell (colX (col), rowY + 34, span (nCols), rowH - 34 - 6);
+        k.label.setBounds (cell.removeFromBottom (18));
         k.slider.setBounds (cell);
     };
 
@@ -776,10 +868,10 @@ void DBassAudioProcessorEditor::resized()
 
     place (masterKnob, 6, row3, 2);
 
-    // power switches in the card headers
+    // pilot lamps in the section headers
     auto power = [&] (juce::ToggleButton& b, int col, int n, int rowY)
     {
-        b.setBounds (colX (col) + span (n) - 16 - 22, rowY + 5, 22, 22);
+        b.setBounds (colX (col) + span (n) - 14 - 24, rowY + 4, 24, 24);
     };
     power (compPower,   2, 3, row1);
     power (wahPower,    5, 3, row1);
