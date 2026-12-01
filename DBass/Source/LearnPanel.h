@@ -7,7 +7,7 @@
 //==============================================================================
 // LEARN tab: interactive bass fretboard with scales, modes and arpeggios.
 // Click any fret to hear that note; PLAY plays the whole pattern up and down.
-class LearnPanel : public juce::Component
+class LearnPanel : public juce::Component, private juce::Timer
 {
 public:
     explicit LearnPanel (DBassAudioProcessor& p) : processor (p)
@@ -47,9 +47,14 @@ public:
         addAndMakeVisible (bpmSlider);
 
         rebuildPatternList();
+        startTimerHz (30);
     }
 
-    ~LearnPanel() override { processor.stopPractice(); }
+    ~LearnPanel() override
+    {
+        stopTimer();
+        processor.stopPractice();
+    }
 
     void visibilityChanged() override
     {
@@ -70,7 +75,7 @@ public:
         degreesBtn.setBounds  (646, 12, 90, 28);
         strings4Btn.setBounds (756, 12, 64, 28);
         strings5Btn.setBounds (824, 12, 64, 28);
-        playBtn.setBounds     (w - 24 - 60 - 4 - 56, 12, 60, 28);
+        playBtn.setBounds     (w - 24 - 56 - 4 - 84, 12, 84, 28);
         stopBtn.setBounds     (w - 24 - 56, 12, 56, 28);
         bpmSlider.setBounds   (w - 24 - 260, 48, 260, 24);
 
@@ -139,18 +144,25 @@ public:
             {
                 const int midi = openStrings()[(size_t) s] + f;
                 const int interval = ((midi % 12) - rootPc + 12) % 12;
-                if (! contains (pat.intervals, interval))
+                const bool isPlaying = midi == playingNote;      // the note that is sounding right now
+                if (! contains (pat.intervals, interval) && ! isPlaying)
                     continue;
 
                 const juce::Point<float> c (dotX (f), stringY (s));
                 const bool isRoot = interval == 0;
 
-                g.setColour (isRoot ? Theme::accent : juce::Colour (0xff343841));
+                if (isPlaying)
+                {
+                    g.setColour (Theme::ledGreen.withAlpha (0.35f));
+                    g.fillEllipse (c.x - 21.0f, c.y - 21.0f, 42.0f, 42.0f);
+                }
+
+                g.setColour (isPlaying ? Theme::ledGreen : isRoot ? Theme::accent : juce::Colour (0xff343841));
                 g.fillEllipse (c.x - 14.0f, c.y - 14.0f, 28.0f, 28.0f);
                 g.setColour (isRoot ? juce::Colours::transparentBlack : Theme::text.withAlpha (0.6f));
                 g.drawEllipse (c.x - 14.0f, c.y - 14.0f, 28.0f, 28.0f, 1.0f);
 
-                g.setColour (isRoot ? juce::Colour (0xff1a1100) : Theme::text);
+                g.setColour (isPlaying || isRoot ? juce::Colour (0xff101010) : Theme::text);
                 g.drawText (showDegrees ? degreeNames()[interval] : noteNames()[midi % 12],
                             juce::Rectangle<float> (28.0f, 28.0f).withCentre (c), juce::Justification::centred);
             }
@@ -197,6 +209,26 @@ public:
     }
 
 private:
+    // Light up PLAY while a sequence is sounding and track the current note on the fretboard
+    void timerCallback() override
+    {
+        const bool playing = processor.isPracticePlaying();
+        const int note = playing ? processor.getPracticeNote() : -1;
+
+        if (playing != playingNow)
+        {
+            playingNow = playing;
+            playBtn.setToggleState (playing, juce::dontSendNotification);
+            playBtn.setButtonText (playing ? "PLAYING" : "PLAY");
+        }
+
+        if (note != playingNote)
+        {
+            playingNote = note;
+            repaint();
+        }
+    }
+
     //==============================================================================
     struct Pattern
     {
@@ -409,6 +441,8 @@ private:
     int  patternIndex = 0;
     bool showDegrees = false;
     bool fiveString = false;
+    bool playingNow = false;
+    int  playingNote = -1;
 
     int boardX = 40, boardY = 84, boardW = 900, boardH = 200, stringGap = 44, infoY = 340;
     float nutX = 130.0f, endX = 900.0f;

@@ -26,6 +26,10 @@ public:
         hasPending = true;
     }
 
+    // For the UI: is a sequence sounding right now, and which MIDI note is it on?
+    bool isPlaying() const   { return playingFlag.load(); }
+    int  currentNote() const { return currentMidiNote.load(); }
+
     // Adds the synth output on top of what is already in left/right (right may be null).
     void process (float* left, float* right, int numSamples)
     {
@@ -39,6 +43,9 @@ public:
                 index = -1;
                 samplesLeft = 0;
                 active = ! sequence.empty();
+                playingFlag.store (active);
+                if (! active)
+                    currentMidiNote.store (-1);
             }
         }
 
@@ -55,9 +62,12 @@ public:
                 if (++index >= (int) sequence.size())
                 {
                     active = false;
+                    playingFlag.store (false);
+                    currentMidiNote.store (-1);
                     break;
                 }
 
+                currentMidiNote.store (sequence[(size_t) index]);
                 freq = 440.0f * std::pow (2.0f, ((float) sequence[(size_t) index] - 69.0f) / 12.0f);
                 samplesLeft = juce::jmax (1, (int) (noteSeconds * (float) sampleRate));
                 t = 0.0f;
@@ -95,6 +105,9 @@ private:
     std::vector<int> pending;
     float pendingBpm = 90.0f;
     bool hasPending = false;
+
+    std::atomic<bool> playingFlag { false };
+    std::atomic<int>  currentMidiNote { -1 };
 
     std::vector<int> sequence;
     bool active = false;

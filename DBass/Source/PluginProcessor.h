@@ -151,6 +151,8 @@ public:
     // LEARN tab: play notes / sequences through the output
     void playPractice (const std::vector<int>& midiNotes, float bpm) { practice.play (midiNotes, bpm); }
     void stopPractice() { practice.stop(); }
+    bool isPracticePlaying() const { return practice.isPlaying(); }
+    int  getPracticeNote() const   { return practice.currentNote(); }
 
     //==============================================================================
     juce::AudioProcessorValueTreeState apvts;
