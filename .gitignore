@@ -16,6 +16,9 @@ x64/
 Debug/
 Release/
 
+# Packaged release zips (upload these to GitHub Releases instead)
+release/
+
 # Projucer / IDE leftovers
 *.bak
 .vscode/
