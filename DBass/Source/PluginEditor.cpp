@@ -535,6 +535,19 @@ DBassAudioProcessorEditor::DBassAudioProcessorEditor (DBassAudioProcessor& p)
     nextButton.onClick = [this] { stepPreset (+1); };
     saveButton.onClick = [this] { askToSavePreset(); };
 
+    // PREVIEW: when on, choosing a preset plays a demo riff through it
+    addAndMakeVisible (previewButton);
+    previewButton.setClickingTogglesState (true);
+    previewButton.setToggleState (true, juce::dontSendNotification);
+    previewButton.setTooltip ("Play a demo bass riff through the amp whenever you pick a preset");
+    previewButton.onClick = [this]
+    {
+        if (previewButton.getToggleState())
+            audioProcessor.playDemo();
+        else
+            audioProcessor.stopDemo();
+    };
+
     addAndMakeVisible (tunerButton);
     tunerButton.setClickingTogglesState (true);
     tunerButton.onClick = [this]
@@ -693,6 +706,12 @@ void DBassAudioProcessorEditor::presetChosen()
         audioProcessor.setCurrentProgram (id - 1);
     else if (id >= 101 && id - 101 < userPresetFiles.size())
         audioProcessor.loadUserPreset (userPresetFiles[id - 101]);
+    else
+        return;
+
+    // play the demo riff through the new settings so you can hear the preset
+    if (previewButton.getToggleState())
+        audioProcessor.playDemo();
 }
 
 void DBassAudioProcessorEditor::stepPreset (int delta)
@@ -813,9 +832,10 @@ void DBassAudioProcessorEditor::resized()
     learnTab.setBounds (264, 16, 70, 30);
     saveButton.setBounds  (W - 52 - 72, 16, 72, 30);
     tunerButton.setBounds (W - 52 - 72 - 8 - 78, 16, 78, 30);
-    nextButton.setBounds  (W / 2 + 150 + 6 + 40, 16, 32, 30);
-    presetBox.setBounds   (W / 2 - 150 + 40, 16, 300, 30);
     prevButton.setBounds  (W / 2 - 150 - 6 - 32 + 40, 16, 32, 30);
+    presetBox.setBounds   (W / 2 - 150 + 40, 16, 260, 30);
+    nextButton.setBounds  (W / 2 - 150 + 40 + 260 + 6, 16, 32, 30);
+    previewButton.setBounds (W / 2 - 150 + 40 + 260 + 6 + 32 + 10, 16, 84, 30);
 
     // LED meters on the tolex at the sides
     inMeter.setBounds  (10, 90, 18, H - 90 - 24);

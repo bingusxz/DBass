@@ -151,6 +151,16 @@ public:
     // LEARN tab: play notes / sequences through the output
     void playPractice (const std::vector<int>& midiNotes, float bpm) { practice.play (midiNotes, bpm); }
     void stopPractice() { practice.stop(); }
+    // Preset preview: a short built-in bass riff fed into the START of the amp chain,
+    // so you hear what the current settings do (there is no bass plugged in to test with).
+    void playDemo()
+    {
+        static const std::vector<int> riff { 28, 28, 31, 28, 33, 28, 35, 33,
+                                             28, 28, 31, 28, 33, 31, 30, 28 };   // E minor pentatonic groove
+        demo.play (riff, 210.0f);
+    }
+    void stopDemo() { demo.stop(); }
+
     bool isPracticePlaying() const { return practice.isPlaying(); }
     int  getPracticeNote() const   { return practice.currentNote(); }
 
@@ -219,6 +229,7 @@ private:
 
     // practice sounds for the LEARN tab
     PracticeSynth practice;
+    PracticeSynth demo;       // preset preview riff, goes through the whole amp
 
     // tuner ring buffer (input decimated by 4)
     static constexpr int tunerRingSize = 2048;

@@ -148,7 +148,7 @@ private:
 
     juce::ComboBox   presetBox;
     juce::TextButton prevButton { "<" }, nextButton { ">" }, saveButton { "SAVE" }, tunerButton { "TUNER" },
-                     ampTab { "AMP" }, learnTab { "LEARN" };
+                     ampTab { "AMP" }, learnTab { "LEARN" }, previewButton { "PREVIEW" };
     juce::Array<juce::File> userPresetFiles;
 
     std::vector<Card> cards;

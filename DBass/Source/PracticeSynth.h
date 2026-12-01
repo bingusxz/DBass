@@ -10,6 +10,7 @@ class PracticeSynth
 {
 public:
     void prepare (double sr) { sampleRate = sr; }
+    void setGain (float g)   { gain = g; }
 
     void play (const std::vector<int>& midiNotes, float bpm)
     {
@@ -91,9 +92,9 @@ public:
             if (phase > twoPi)
                 phase -= twoPi;
 
-            left[i] += s;
+            left[i] += s * gain;
             if (right != nullptr)
-                right[i] += s;
+                right[i] += s * gain;
 
             --samplesLeft;
             t += dt;
@@ -112,6 +113,7 @@ private:
     std::vector<int> sequence;
     bool active = false;
     int index = -1, samplesLeft = 0;
+    float gain = 1.0f;
     float noteSeconds = 0.5f, freq = 0.0f, phase = 0.0f, t = 0.0f;
     double sampleRate = 44100.0;
 };

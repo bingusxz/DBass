@@ -75,9 +75,10 @@ public:
         degreesBtn.setBounds  (646, 12, 90, 28);
         strings4Btn.setBounds (756, 12, 64, 28);
         strings5Btn.setBounds (824, 12, 64, 28);
-        playBtn.setBounds     (w - 24 - 56 - 4 - 84, 12, 84, 28);
-        stopBtn.setBounds     (w - 24 - 56, 12, 56, 28);
+        // PLAY / STOP sit on the second row next to the tempo slider (no overlap with the top row)
         bpmSlider.setBounds   (w - 24 - 260, 48, 260, 24);
+        stopBtn.setBounds     (w - 24 - 260 - 10 - 60, 46, 60, 28);
+        playBtn.setBounds     (w - 24 - 260 - 10 - 60 - 6 - 96, 46, 96, 28);
 
         // fretboard geometry
         const int numStrings = fiveString ? 5 : 4;
@@ -144,7 +145,7 @@ public:
             {
                 const int midi = openStrings()[(size_t) s] + f;
                 const int interval = ((midi % 12) - rootPc + 12) % 12;
-                const bool isPlaying = midi == playingNote;      // the note that is sounding right now
+                const bool isPlaying = (s == playingString && f == playingFret);   // the one spot being played
                 if (! contains (pat.intervals, interval) && ! isPlaying)
                     continue;
 
@@ -203,6 +204,9 @@ public:
             for (int f = 0; f <= 15; ++f)
                 if (p.getDistanceFrom ({ dotX (f), stringY (s) }) < 16.0f)
                 {
+                    forcedString = s;
+                    forcedFret = f;
+                    playingNote = -1;      // make the next timer tick re-evaluate the position
                     processor.playPractice ({ openStrings()[(size_t) s] + f }, 120.0f);
                     return;
                 }
@@ -225,6 +229,34 @@ private:
         if (note != playingNote)
         {
             playingNote = note;
+            playingString = playingFret = -1;
+
+            if (note >= 0)
+            {
+                const int numStrings = fiveString ? 5 : 4;
+
+                if (forcedString >= 0 && forcedString < numStrings
+                    && openStrings()[(size_t) forcedString] + forcedFret == note)
+                {
+                    // you clicked this exact fret
+                    playingString = forcedString;
+                    playingFret = forcedFret;
+                }
+                else
+                {
+                    // otherwise show just one spot: the lowest fret where the note can be played
+                    for (int s = 0; s < numStrings; ++s)
+                    {
+                        const int f = note - openStrings()[(size_t) s];
+                        if (f >= 0 && f <= 15 && (playingFret < 0 || f < playingFret))
+                        {
+                            playingFret = f;
+                            playingString = s;
+                        }
+                    }
+                }
+            }
+
             repaint();
         }
     }
@@ -415,6 +447,8 @@ private:
     {
         const auto& pat = currentPattern();
         const int rootMidi = 28 + ((rootPc - 4 + 12) % 12);
+        forcedString = -1;                 // pattern playback picks the positions itself
+        playingNote = -1;
 
         std::vector<int> seq;
         for (int iv : pat.intervals)
@@ -443,6 +477,8 @@ private:
     bool fiveString = false;
     bool playingNow = false;
     int  playingNote = -1;
+    int  playingString = -1, playingFret = -1;   // the single spot that glows
+    int  forcedString = -1, forcedFret = -1;     // spot you clicked
 
     int boardX = 40, boardY = 84, boardW = 900, boardH = 200, stringGap = 44, infoY = 340;
     float nutX = 130.0f, endX = 900.0f;

@@ -401,6 +401,8 @@ void DBassAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     reverb.reset();
 
     practice.prepare (sampleRate);
+    demo.prepare (sampleRate);
+    demo.setGain (0.55f);      // roughly the level of a bass guitar signal
 
     setLatencySamples (juce::roundToInt (oversampling.getLatencyInSamples()) + convolution.getLatency());
 }
@@ -494,6 +496,9 @@ void DBassAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     // the LEARN tab sounds and the tuner/meters still work.
     if (getTotalNumInputChannels() == 0)
         buffer.clear();
+
+    // preset preview riff is mixed into the input, so it goes through the whole chain
+    demo.process (buffer.getWritePointer (0), nullptr, numSamples);
 
     inputPeak.store (buffer.getMagnitude (0, 0, numSamples));
 
