@@ -67,9 +67,15 @@ public:
             const float fade   = juce::jmin (1.0f, (float) samplesLeft / (0.03f * (float) sampleRate));
             const float env    = attack * fade * std::exp (-t * 2.5f);
 
-            const float s = 0.32f * env * (std::sin (phase)
-                                           + 0.45f * std::exp (-t * 4.0f) * std::sin (2.0f * phase)
-                                           + 0.20f * std::exp (-t * 6.0f) * std::sin (3.0f * phase));
+            // plucked-bass tone: strong upper harmonics so it's audible on small speakers too
+            // (the fundamental of a bass note is only 41-100 Hz, which laptop speakers can't play)
+            const float h1 = std::sin (phase);
+            const float h2 = 0.80f * std::exp (-t * 3.0f) * std::sin (2.0f * phase);
+            const float h3 = 0.65f * std::exp (-t * 4.0f) * std::sin (3.0f * phase);
+            const float h4 = 0.50f * std::exp (-t * 5.0f) * std::sin (4.0f * phase);
+            const float h5 = 0.35f * std::exp (-t * 6.5f) * std::sin (5.0f * phase);
+            const float h6 = 0.25f * std::exp (-t * 8.0f) * std::sin (6.0f * phase);
+            const float s  = 0.22f * env * (h1 + h2 + h3 + h4 + h5 + h6);
 
             phase += twoPi * freq * dt;
             if (phase > twoPi)

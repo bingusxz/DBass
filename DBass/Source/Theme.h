@@ -23,8 +23,8 @@ namespace Theme
 namespace Retro
 {
     inline const juce::Colour ink       { 0xff1b1408 };
-    inline const juce::Colour goldLight { 0xffe8c987 };
-    inline const juce::Colour goldDark  { 0xffb9893f };
+    inline const juce::Colour goldLight { 0xffd9b46a };
+    inline const juce::Colour goldDark  { 0xffa87a36 };
     inline const juce::Colour cream     { 0xffefe3c2 };
     inline const juce::Colour black     { 0xff0b0b0b };
 }

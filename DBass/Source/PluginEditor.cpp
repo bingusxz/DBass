@@ -39,7 +39,7 @@ namespace
         juce::Random r (11);
         for (int y = 0; y < h; ++y)
         {
-            const float a = r.nextFloat() * 0.10f;
+            const float a = r.nextFloat() * 0.04f;   // very subtle brushing, not wood grain
             g.setColour (r.nextBool() ? juce::Colours::white.withAlpha (a) : juce::Colours::black.withAlpha (a));
             g.drawHorizontalLine (y, 0.0f, (float) w);
         }
@@ -83,34 +83,51 @@ juce::Font DBassLookAndFeel::getLabelFont (juce::Label&)
     return juce::Font (juce::FontOptions (12.0f, juce::Font::bold));
 }
 
+// Value read-out under each knob: forced to a small black recessed display
+juce::Label* DBassLookAndFeel::createSliderTextBox (juce::Slider& s)
+{
+    auto* l = LookAndFeel_V4::createSliderTextBox (s);
+    l->setColour (juce::Label::backgroundColourId, Retro::black);
+    l->setColour (juce::Label::outlineColourId, juce::Colour (0xff4a3a1c));
+    l->setColour (juce::Label::textColourId, Retro::cream);
+    l->setColour (juce::TextEditor::backgroundColourId, Retro::black);
+    l->setColour (juce::TextEditor::textColourId, Retro::cream);
+    l->setColour (juce::TextEditor::outlineColourId, Retro::goldDark);
+    l->setColour (juce::TextEditor::focusedOutlineColourId, Retro::goldLight);
+    l->setFont (juce::FontOptions (12.0f, juce::Font::bold));
+    l->setJustificationType (juce::Justification::centred);
+    return l;
+}
+
 // Marshall-style knob: black knurled skirt, gold cap, white pointer, printed 0-10 scale
 void DBassLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
                                          float sliderPos, float startAngle, float endAngle,
                                          juce::Slider& slider)
 {
-    auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).reduced (2.0f);
+    // generous margin so the printed scale never touches a neighbouring knob or the box lines
+    auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).reduced (8.0f);
     const float R = juce::jmin (bounds.getWidth(), bounds.getHeight()) / 2.0f;
     const auto centre = bounds.getCentre();
     const float angle = startAngle + sliderPos * (endAngle - startAngle);
     const float alpha = slider.isEnabled() ? 1.0f : 0.45f;
 
-    const float bodyR = R * 0.58f;
+    const float bodyR = R * 0.52f;
 
-    // printed scale: ticks 0..10, numbers on even steps
-    g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
+    // printed scale: a tick for every step, numbers only at 0, 5 and 10 (clean, no collisions)
+    g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
     for (int i = 0; i <= 10; ++i)
     {
         const float a = startAngle + (float) i / 10.0f * (endAngle - startAngle);
-        const bool major = (i % 2) == 0;
+        const bool major = (i % 5) == 0;
 
         g.setColour (Retro::ink.withAlpha (alpha));
-        g.drawLine (juce::Line<float> (centre.getPointOnCircumference (bodyR + 5.0f, a),
-                                       centre.getPointOnCircumference (bodyR + (major ? 11.0f : 9.0f), a)),
-                    major ? 1.7f : 1.0f);
+        g.drawLine (juce::Line<float> (centre.getPointOnCircumference (bodyR + 4.0f, a),
+                                       centre.getPointOnCircumference (bodyR + (major ? 11.0f : 8.0f), a)),
+                    major ? 1.8f : 1.0f);
 
         if (major)
             g.drawText (juce::String (i),
-                        juce::Rectangle<float> (16.0f, 12.0f).withCentre (centre.getPointOnCircumference (bodyR + 20.0f, a)),
+                        juce::Rectangle<float> (18.0f, 12.0f).withCentre (centre.getPointOnCircumference (bodyR + 19.0f, a)),
                         juce::Justification::centred);
     }
 
@@ -160,8 +177,10 @@ void DBassLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& 
 
     if (on)
     {
-        g.setColour (juce::Colour (0xffff3b2a).withAlpha (0.30f));
-        g.fillEllipse (c.x - r - 7.0f, c.y - r - 7.0f, (r + 7.0f) * 2.0f, (r + 7.0f) * 2.0f);
+        // soft glow, kept inside the button bounds so it is never clipped into a square
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xffff3b2a).withAlpha (0.45f), c.x, c.y,
+                                                 juce::Colour (0xffff3b2a).withAlpha (0.0f), c.x + r + 8.0f, c.y, true));
+        g.fillEllipse (c.x - r - 8.0f, c.y - r - 8.0f, (r + 8.0f) * 2.0f, (r + 8.0f) * 2.0f);
     }
 
     g.setGradientFill (on ? juce::ColourGradient (juce::Colour (0xffff7a66), c.x - 2.0f, c.y - 3.0f,
@@ -871,7 +890,7 @@ void DBassAudioProcessorEditor::resized()
     // pilot lamps in the section headers
     auto power = [&] (juce::ToggleButton& b, int col, int n, int rowY)
     {
-        b.setBounds (colX (col) + span (n) - 14 - 24, rowY + 4, 24, 24);
+        b.setBounds (colX (col) + span (n) - 14 - 12 - 16, rowY + 16 - 16, 32, 32);   // 32px so the glow has room
     };
     power (compPower,   2, 3, row1);
     power (wahPower,    5, 3, row1);

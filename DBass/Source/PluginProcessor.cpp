@@ -484,11 +484,16 @@ void DBassAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     const int numSamples = buffer.getNumSamples();
     const int numOut     = getTotalNumOutputChannels();
 
-    if (getTotalNumInputChannels() == 0 || numSamples == 0)
+    if (numSamples == 0 || numOut == 0)
     {
         buffer.clear();
         return;
     }
+
+    // No input device (e.g. the audio interface isn't connected): run on silence so that
+    // the LEARN tab sounds and the tuner/meters still work.
+    if (getTotalNumInputChannels() == 0)
+        buffer.clear();
 
     inputPeak.store (buffer.getMagnitude (0, 0, numSamples));
 
@@ -636,9 +641,6 @@ void DBassAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
             reverb.processMono (buffer.getWritePointer (0), numSamples);
     }
 
-    // practice sounds from the LEARN tab are mixed in before the master/limiter
-    practice.process (buffer.getWritePointer (0), numOut >= 2 ? buffer.getWritePointer (1) : nullptr, numSamples);
-
     // 8. master volume + limiter on all output channels
     {
         juce::dsp::AudioBlock<float> outBlock (buffer.getArrayOfWritePointers(), (size_t) numOut, (size_t) numSamples);
@@ -646,6 +648,10 @@ void DBassAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         masterGain.process (outContext);
         limiter.process (outContext);
     }
+
+    // practice sounds from the LEARN tab: added after the master so the amp's master knob
+    // doesn't make them inaudible (the tuner still mutes everything below)
+    practice.process (buffer.getWritePointer (0), numOut >= 2 ? buffer.getWritePointer (1) : nullptr, numSamples);
 
     outputPeak.store  (buffer.getMagnitude (0, 0, numSamples));
     outputLevel.store (buffer.getRMSLevel (0, 0, numSamples));

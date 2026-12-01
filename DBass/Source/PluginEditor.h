@@ -23,6 +23,7 @@ public:
                                bool highlighted, bool down) override;
 
     juce::Font getLabelFont (juce::Label&) override;
+    juce::Label* createSliderTextBox (juce::Slider&) override;
 };
 
 //==============================================================================
